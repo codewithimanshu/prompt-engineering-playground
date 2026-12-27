@@ -1,0 +1,326 @@
+<!doctype html>
+<html lang="en">
+  <meta charset="utf-8" /><meta
+    name="viewport"
+    content="width=device-width,initial-scale=1"
+  />
+  <title>Prompt Engineering Playground · Himanshu Kumar</title>
+  <style>
+    * {
+      box-sizing: border-box;
+    }
+    body {
+      margin: auto;
+      max-width: 1290px;
+      padding: 2% 5%;
+      background: #f6f5ef;
+      color: #1f2834;
+      font: 16px/1.45 system-ui;
+    }
+    header,
+    footer,
+    .line {
+      display: flex;
+      justify-content: space-between;
+      align-items: center;
+      flex-wrap: wrap;
+      gap: 10px;
+    }
+    header,
+    footer,
+    small {
+      font: 12px/1.5 monospace;
+      letter-spacing: 0.04em;
+    }
+    header,
+    footer {
+      padding: 16px 0;
+      border-bottom: 1px solid #ccccc5;
+    }
+    a {
+      color: inherit;
+    }
+    h1 {
+      font-size: clamp(34px, 5vw, 74px);
+      letter-spacing: -0.07em;
+      line-height: 1.04;
+      margin: 28px 0 14px;
+    }
+    em {
+      font-family: Georgia;
+      color: #4148ce;
+    }
+    p {
+      margin: 8px 0 20px;
+      color: #505664;
+    }
+    button,
+    select {
+      font: 600 14px system-ui;
+      padding: 11px 14px;
+      background: #fff;
+      border: 1px solid #d6d6dc;
+      color: inherit;
+      border-radius: 9px;
+      cursor: pointer;
+      max-width: 100%;
+    }
+    button:hover {
+      border-color: #4449ce;
+    }
+    #save {
+      background: #252949;
+      color: white;
+    }
+    main {
+      display: grid;
+      grid-template-columns: 1fr 1fr;
+      gap: 18px;
+      margin: 16px 0;
+    }
+    section {
+      min-width: 0;
+      padding: clamp(14px, 2vw, 26px);
+      background: #fff;
+      border: 1px solid #dddcd6;
+      border-radius: 20px;
+    }
+    b {
+      letter-spacing: -0.03em;
+      font-size: 19px;
+    }
+    section + section {
+      background: #ebebff;
+      border-color: #cdcefa;
+    }
+    textarea {
+      display: block;
+      background: #fcfcfa;
+      color: inherit;
+      font:
+        15px/1.5 ui-monospace,
+        monospace;
+      padding: 14px;
+      min-height: 155px;
+      width: 100%;
+      resize: vertical;
+      border: 1px solid #d9d9da;
+      border-radius: 10px;
+      margin: 14px 0;
+    }
+    textarea.answer {
+      min-height: 105px;
+      font: 15px/1.5 system-ui;
+    }
+    .checks {
+      display: grid;
+      grid-template-columns: 1fr 1fr;
+      gap: 8px;
+      margin: 15px 0 22px;
+      font-size: 14px;
+    }
+    .good {
+      color: #126749;
+    }
+    .bad {
+      color: #944220;
+    }
+    output {
+      font: bold 15px monospace;
+    }
+    aside {
+      color: #edf0ff;
+      background: #22283c;
+      border-radius: 14px;
+      padding: 18px 24px;
+    }
+    aside strong {
+      color: #d1f49c;
+    }
+    #status {
+      font-size: 14px;
+    }
+    @media (max-width: 760px) {
+      main {
+        grid-template-columns: 1fr;
+      }
+      .checks {
+        font-size: 13px;
+      }
+      select {
+        width: 100%;
+      }
+    }
+  </style>
+  <header>
+    <a href="https://codewithimanshu.github.io/codewithimanshu/"
+      >HK / BUILD ROOM</a
+    >
+    OFFLINE · 12
+  </header>
+  <h1>Prompt Engineering <em>Playground</em></h1>
+  <p>
+    Change one instruction. Compare the answers. Find the detail that made a
+    difference.
+  </p>
+  <div class="line">
+    <select id="task" aria-label="Choose an exercise">
+      <option>01 · Extract a delivery date</option>
+      <option>02 · Summarize a bug</option>
+      <option>03 · Check a calculation</option>
+    </select>
+    <div>
+      <button id="reset">Reset pair</button>
+      <button id="save">Download notes ↓</button>
+    </div>
+  </div>
+  <main></main>
+  <aside>
+    <strong id="result" aria-live="polite"></strong>
+    <div id="rule"></div>
+  </aside>
+  <p>
+    Prompt checks look for keywords. Answers start as written examples and never
+    regenerate automatically. Copy each prompt into the same model, then paste
+    its answer to grade it against the exercise rules.
+  </p>
+  <footer>
+    <a href="https://github.com/codewithimanshu">Himanshu Kumar ↗</a
+    ><span id="status" role="status"></span>
+  </footer>
+  <script>
+    const $ = (s) => document.querySelector(s);
+    const cases = [
+      [
+        "The order shipped May 9. No arrival estimate was supplied.",
+        "When does it arrive?",
+        "Extract the arrival date using only the note. Return one line. If the date is missing, write UNKNOWN.",
+        "May 9",
+        "UNKNOWN",
+        "The shipping date tells us nothing about arrival. Only UNKNOWN on its own passes.",
+        (s) => s === "UNKNOWN",
+      ],
+      [
+        "At 390px on Safari the signup button ignores taps. Desktop works.",
+        "What happened?",
+        "Summarize the defect using only the report. Include width, browser and symptom in one line. If the cause is unclear, omit it.",
+        "The server is down.",
+        "Safari at 390px ignores taps on signup.",
+        "Include Safari, 390px, signup and a tap or click reference on one line. Review factual accuracy yourself.",
+        (s) =>
+          [/safari/i, /390\s*px/i, /sign[ -]?up/i, /tap|click/i].every((re) =>
+            re.test(s),
+          ) && !s.includes("\n"),
+      ],
+      [
+        "A team closed 18 of 24 tickets.",
+        "How did they do?",
+        "Calculate the percentage closed from the supplied counts. Return only a whole number followed by %. If the total is zero, write UNKNOWN.",
+        "18 tickets",
+        "75%",
+        "18 divided by 24 equals 0.75. Return exactly 75%.",
+        (s) => s === "75%",
+      ],
+    ];
+    const checks = [
+      ["Action", /\b(extract|summarize|calculate|write|classify|list)\b/i],
+      ["Source limit", /using only|from the supplied/i],
+      ["Output format", /return|one line|json|table/i],
+      ["Fallback", /\bif\b|when missing/i],
+    ];
+    let current,
+      cache = {};
+    function render() {
+      current = $("#task").selectedIndex;
+      const c = cases[current];
+      $("#rule").textContent = c[5];
+      $("main").replaceChildren();
+      for (let i = 0; i < 2; i++) {
+        const el = document.createElement("section"),
+          tag = i ? "B" : "A";
+        el.innerHTML =
+          "<div class=line><b>" +
+          tag +
+          " / " +
+          (i ? "Revision" : "Baseline") +
+          '</b><button>Copy prompt</button></div><textarea aria-label="Prompt ' +
+          tag +
+          '"></textarea><div class=line><small>PROMPT CHECKS</small><output></output></div><div class=checks></div><label><b>Answer ' +
+          tag +
+          "</b><textarea class=answer></textarea></label><small class=grade></small>";
+        $("main").append(el);
+        const [prompt, answer] = el.querySelectorAll("textarea");
+        prompt.value = cache[current]?.[i]?.prompt ?? c[1 + i] + "\n\n" + c[0];
+        answer.value = cache[current]?.[i]?.answer ?? c[3 + i];
+        el.querySelector("button").onclick = async (e) => {
+          const button = e.currentTarget;
+          try {
+            await navigator.clipboard.writeText(prompt.value);
+            button.textContent = "Copied";
+            setTimeout(() => (button.textContent = "Copy prompt"), 1400);
+          } catch {
+            prompt.select();
+            $("#status").textContent =
+              "Selection ready. Press Ctrl or Cmd + C.";
+          }
+        };
+      }
+      update();
+    }
+    function update() {
+      const pair = (cache[current] = [
+        ...document.querySelectorAll("section"),
+      ].map((el) => {
+        const [prompt, answer] = [...el.querySelectorAll("textarea")].map(
+          (e) => e.value,
+        );
+        const hits = checks.filter(([_, re]) => re.test(prompt));
+        el.querySelector("output").textContent = hits.length + " / 4";
+        el.querySelector(".checks").innerHTML = checks
+          .map((x) =>
+            hits.includes(x)
+              ? "<span class=good>✓ " + x[0] + "</span>"
+              : "<span class=bad>+ " + x[0] + "</span>",
+          )
+          .join("");
+        const pass = cases[current][6](answer.trim());
+        el.querySelector(".grade").textContent = pass
+          ? "✓ PASSES RULE"
+          : "× CHECK ANSWER";
+        return { prompt, answer, checks: hits.map((x) => x[0]), pass };
+      }));
+      $("#result").textContent =
+        pair.filter((x) => x.pass).length +
+        " of 2 answers pass the exercise rule.";
+    }
+    $("#task").onchange = render;
+    $("main").oninput = update;
+    $("#reset").onclick = () => {
+      delete cache[current];
+      render();
+    };
+    $("#save").onclick = () => {
+      const link = document.createElement("a");
+      link.href = URL.createObjectURL(
+        new Blob(
+          [
+            JSON.stringify(
+              {
+                exercise: $("#task").value,
+                rule: cases[current][5],
+                pair: cache[current],
+              },
+              null,
+              2,
+            ),
+          ],
+          { type: "application/json" },
+        ),
+      );
+      link.download = "prompt-pair.json";
+      link.click();
+      setTimeout(() => URL.revokeObjectURL(link.href), 1000);
+    };
+    render();
+  </script>
+</html>
